@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>巴塞隆納市政府周邊餐廳地圖</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+</head>
+<body
+  class="bg-slate-100 text-slate-800"
+>
+  <div
+    id="app"
+    class="mx-auto max-w-6xl p-4"
+  >
+    <h1
+      class="mb-3 text-2xl font-bold"
+    >
+      {{ data ? data.title : "載入中…" }}
+    </h1>
+
+    <p
+      v-if="error"
+      class="mb-3 rounded bg-red-100 p-3 text-red-700"
+    >
+      {{ error }}
+    </p>
+
+    <div
+      id="map"
+      class="h-[70vh] w-full rounded-lg shadow"
+    ></div>
+
+    <ul
+      v-if="data"
+      class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4"
+    >
+      <li
+        v-for="place in data.places"
+        :key="place.id"
+      >
+        <button
+          type="button"
+          @click="focusPlace(place)"
+          class="w-full rounded-lg bg-white p-3 text-left shadow hover:bg-slate-50"
+        >
+          <span
+            class="block font-semibold"
+          >
+            {{ place.label }}
+          </span>
+          <span
+            class="block text-sm text-slate-500"
+          >
+            {{ place.note }}
+          </span>
+        </button>
+      </li>
+    </ul>
+  </div>
+
+  <script>
+    // 標記資料：固定讀這個物件。
+    // 之後要改讀 GitHub 上的 JSON，只要 JSON 長得跟這個物件一樣就好。
+    const MAP_DATA = {
+      title: "巴塞隆納市政府周邊餐廳",
+      center: [41.3825, 2.1765],
+      zoom: 17,
+      places: [
+        { id: "city-hall", label: "市政府", type: "cityhall", lat: 41.3825346, lng: 2.1772237, note: "Ajuntament de Barcelona, Pl. de Sant Jaume 1" },
+        { id: "r1", label: "餐廳1", type: "restaurant", lat: 41.3830476, lng: 2.1774103, note: "Gallo Nero, Carrer de Jaume I 3" },
+        { id: "r2", label: "餐廳2", type: "restaurant", lat: 41.3818516, lng: 2.1768895, note: "Tapas San Miguel" },
+        { id: "r3", label: "餐廳3", type: "restaurant", lat: 41.3814709, lng: 2.1739929, note: "Restaurant La Boqueria, Carrer de la Boqueria 17" }
+      ]
+    };
+
+    // 之後改成讀 GitHub raw JSON：填入網址即可，留空就用上面的 MAP_DATA。
+    // 例如 "https://raw.githubusercontent.com/你的帳號/你的repo/main/barcelona.json"
+    const DATA_URL = "";
+
+    async function loadMapData() {
+      if (!DATA_URL) {
+        return MAP_DATA;
+      }
+      const res = await fetch(DATA_URL, { cache: "no-store" });
+      if (!res.ok) {
+        throw new Error("讀取資料失敗：" + res.status);
+      }
+      return res.json();
+    }
+
+    const COLORS = {
+      cityhall: "#dc2626",
+      restaurant: "#2563eb"
+    };
+
+    function makeIcon(place) {
+      const color = COLORS[place.type] || "#475569";
+      return L.divIcon({
+        className: "",
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+        html: "<div style=\"width:18px;height:18px;border-radius:9999px;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);background:" + color + "\"></div>"
+      });
+    }
+
+    let map = null;
+    const markers = {};
+
+    Vue.createApp({
+      data() {
+        return {
+          data: null,
+          error: ""
+        };
+      },
+      async mounted() {
+        map = L.map("map");
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>"
+        }).addTo(map);
+
+        try {
+          const data = await loadMapData();
+          this.data = data;
+          map.setView(data.center, data.zoom);
+          data.places.forEach(function (place) {
+            const marker = L.marker([place.lat, place.lng], { icon: makeIcon(place) })
+              .addTo(map)
+              .bindTooltip(place.label, { permanent: true, direction: "top", offset: [0, -10] })
+              .bindPopup("<b>" + place.label + "</b><br>" + (place.note || ""));
+            markers[place.id] = marker;
+          });
+        } catch (e) {
+          this.error = e.message;
+          map.setView(MAP_DATA.center, MAP_DATA.zoom);
+        }
+      },
+      methods: {
+        focusPlace(place) {
+          map.setView([place.lat, place.lng], 18);
+          markers[place.id].openPopup();
+        }
+      }
+    }).mount("#app");
+  </script>
+</body>
+</html>
